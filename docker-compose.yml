@@ -1,0 +1,18 @@
+services:
+  twj-ad-tracker:
+    build: .
+    container_name: twj-ad-tracker
+    restart: always
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env
+    environment:
+      - TZ=Asia/Kolkata
+      - DATABASE_PATH=/app/data/tracker.db
+      - PORT=3000
+    volumes:
+      - tracker_data:/app/data
+
+volumes:
+  tracker_data:

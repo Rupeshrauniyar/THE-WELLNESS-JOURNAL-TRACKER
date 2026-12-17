@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: twj-ad-tracker
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: tracker-sqlite
+      mountPath: /app/data
+      sizeGB: 1
+    envVars:
+      - key: DATABASE_PATH
+        value: /app/data/tracker.db
+      - key: PASSCODE_ED2
+        value: rupesh-Z9VY-M533
+      - key: META_AD_ACCOUNTS
+        value: act_1465805651569000,act_1048790464207342
+      - key: SYNC_INTERVAL_MINUTES
+        value: "15"
