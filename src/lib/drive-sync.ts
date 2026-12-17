@@ -82,7 +82,7 @@ async function fetchEmbeddedFolderEntries(folderId: string): Promise<ParsedDrive
   const res = await fetch(url, {
     method: "GET",
     cache: "no-store",
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(10000),
     headers: {
       "User-Agent": "WellnessJournalAdTracker/1.0",
     },
@@ -169,44 +169,36 @@ async function executeDriveSync(trigger: "manual" | "cron"): Promise<DriveSyncRe
         updated_at = excluded.updated_at
     `);
 
-    const folderPayloads: Array<{
-      folder: ParsedDriveEntry;
-      dctCode: string;
-      strategistTag: string | null;
-      roleFromName: RoleCode | null;
-      files: DriveFileItem[];
-      hasVideo: boolean;
-      hasScript: boolean;
-    }> = [];
+    const folderPayloads = await Promise.all(
+      subfolders.map(async (folder) => {
+        const childEntries = await fetchEmbeddedFolderEntries(folder.id);
+        const files: DriveFileItem[] = childEntries
+          .filter((c) => !c.isFolder)
+          .map((c) => ({
+            id: c.id,
+            title: c.title,
+            href: c.href,
+            modified: c.modified,
+            kind: classifyDriveFile(c.title, c.href),
+          }));
 
-    for (const folder of subfolders) {
-      const childEntries = await fetchEmbeddedFolderEntries(folder.id);
-      const files: DriveFileItem[] = childEntries
-        .filter((c) => !c.isFolder)
-        .map((c) => ({
-          id: c.id,
-          title: c.title,
-          href: c.href,
-          modified: c.modified,
-          kind: classifyDriveFile(c.title, c.href),
-        }));
+        const dctCode = normalizeDctCode(folder.title) || folder.title;
+        const strategistTag = parseStrategistTag(folder.title);
+        const roleFromName = detectRoleFromAdName(folder.title);
+        const hasVideo = files.some((f) => f.kind === "video");
+        const hasScript = files.some((f) => f.kind === "script");
 
-      const dctCode = normalizeDctCode(folder.title) || folder.title;
-      const strategistTag = parseStrategistTag(folder.title);
-      const roleFromName = detectRoleFromAdName(folder.title);
-      const hasVideo = files.some((f) => f.kind === "video");
-      const hasScript = files.some((f) => f.kind === "script");
-
-      folderPayloads.push({
-        folder,
-        dctCode,
-        strategistTag,
-        roleFromName,
-        files,
-        hasVideo,
-        hasScript,
-      });
-    }
+        return {
+          folder,
+          dctCode,
+          strategistTag,
+          roleFromName,
+          files,
+          hasVideo,
+          hasScript,
+        };
+      })
+    );
 
     db.exec("BEGIN");
     try {

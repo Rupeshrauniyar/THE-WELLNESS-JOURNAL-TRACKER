@@ -147,10 +147,77 @@ export function getConfiguredAdAccounts(): string[] {
 
 export function getTokenInfo(): { token: string; source: "env" | "database" | "none" } {
   const dbToken = getSetting("meta_access_token", "").trim();
-  if (dbToken) return { token: dbToken, source: "database" };
   const envToken = process.env.META_ACCESS_TOKEN?.trim() || "";
+  if (dbToken) return { token: dbToken, source: "database" };
   if (envToken) return { token: envToken, source: "env" };
   return { token: "", source: "none" };
+}
+
+export interface MetaTokenInspection {
+  isValid: boolean;
+  type: "SYSTEM_USER" | "USER" | "APP" | "UNKNOWN";
+  neverExpires: boolean;
+  expiresAt: number | null;
+  error?: string;
+}
+
+export async function inspectMetaToken(token: string): Promise<MetaTokenInspection> {
+  const clean = token.trim();
+  if (!clean) {
+    return { isValid: false, type: "UNKNOWN", neverExpires: false, expiresAt: null, error: "Empty token" };
+  }
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${GRAPH_VERSION}/debug_token?input_token=${encodeURIComponent(
+        clean
+      )}&access_token=${encodeURIComponent(clean)}`,
+      { cache: "no-store", signal: AbortSignal.timeout(8000) }
+    );
+    const json = (await res.json()) as {
+      data?: {
+        is_valid?: boolean;
+        type?: string;
+        expires_at?: number;
+        data_access_expires_at?: number;
+        error?: { message?: string };
+      };
+      error?: { message?: string };
+    };
+    const data = json.data;
+    if (!res.ok || json.error || !data) {
+      return {
+        isValid: false,
+        type: "UNKNOWN",
+        neverExpires: false,
+        expiresAt: null,
+        error: json.error?.message || `HTTP ${res.status}`,
+      };
+    }
+    const expiresAt = typeof data.expires_at === "number" ? data.expires_at : null;
+    const dataExpiresAt =
+      typeof data.data_access_expires_at === "number" ? data.data_access_expires_at : 0;
+    const rawType = (data.type || "UNKNOWN").toUpperCase();
+    const type: MetaTokenInspection["type"] =
+      rawType === "SYSTEM_USER" || rawType === "USER" || rawType === "APP"
+        ? (rawType as MetaTokenInspection["type"])
+        : "UNKNOWN";
+
+    return {
+      isValid: Boolean(data.is_valid),
+      type,
+      neverExpires: Boolean(data.is_valid) && expiresAt === 0 && dataExpiresAt === 0,
+      expiresAt,
+      error: data.error?.message,
+    };
+  } catch (err) {
+    return {
+      isValid: false,
+      type: "UNKNOWN",
+      neverExpires: false,
+      expiresAt: null,
+      error: err instanceof Error ? err.message : "Could not inspect token",
+    };
+  }
 }
 
 export function getEffectiveMetaToken(): string {
@@ -237,8 +304,12 @@ export async function runMetaSync(trigger: "manual" | "cron" = "manual"): Promis
   return job;
 }
 
-async function executeMetaSync(trigger: "manual" | "cron"): Promise<SyncResult> {
-  const token = getEffectiveMetaToken();
+async function executeMetaSync(
+  trigger: "manual" | "cron",
+  allowEnvFallback = true
+): Promise<SyncResult> {
+  const tokenInfo = getTokenInfo();
+  const token = tokenInfo.token;
 
   if (!token) {
     return {
@@ -493,6 +564,18 @@ async function executeMetaSync(trigger: "manual" | "cron"): Promise<SyncResult> 
     return { ok: true, adsSynced: totalAdsSynced, accountsSynced: totalAccountsSynced };
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown Meta sync error";
+    const envToken = process.env.META_ACCESS_TOKEN?.trim() || "";
+    const isExpiredTokenErr =
+      /session has expired|error validating access token|oauth/i.test(message);
+
+    // If an expired token was manually saved in DB while a valid META_ACCESS_TOKEN exists in env,
+    // clear the stale DB override and automatically recover without manual user intervention.
+    if (allowEnvFallback && tokenInfo.source === "database" && envToken && envToken !== token && isExpiredTokenErr) {
+      setSetting("meta_access_token", "");
+      db.prepare("DELETE FROM sync_runs WHERE id = ?").run(runId);
+      return executeMetaSync(trigger, false);
+    }
+
     const finishedAt = new Date().toISOString();
     db.prepare(
       `UPDATE sync_runs

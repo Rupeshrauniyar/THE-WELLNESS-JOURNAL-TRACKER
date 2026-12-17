@@ -221,7 +221,6 @@ function seedDefaults(db: DatabaseSync): void {
     VALUES (?, ?, ?)
   `);
 
-  const envToken = process.env.META_ACCESS_TOKEN?.trim() || "";
   const envAccounts = (
     process.env.META_AD_ACCOUNTS?.trim() || "act_1465805651569000,act_1048790464207342"
   )
@@ -230,7 +229,8 @@ function seedDefaults(db: DatabaseSync): void {
     .filter(Boolean)
     .map((s) => (s.toLowerCase() === "auto" || s.startsWith("act_") ? s : `act_${s}`));
 
-  upsertSetting.run("meta_access_token", envToken, now);
+  // Keep DB override blank unless set explicitly via UI, so server env META_ACCESS_TOKEN takes effect seamlessly.
+  upsertSetting.run("meta_access_token", "", now);
   upsertSetting.run("meta_ad_accounts", JSON.stringify(envAccounts), now);
   upsertSetting.run("sync_interval_minutes", process.env.SYNC_INTERVAL_MINUTES || "15", now);
   upsertSetting.run("include_gst", "false", now);

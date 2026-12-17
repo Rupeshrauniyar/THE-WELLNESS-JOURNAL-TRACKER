@@ -9,7 +9,7 @@ import {
   setSetting,
 } from "@/lib/db";
 import { extractDriveFolderId, getConfiguredDriveFolderId } from "@/lib/drive-sync";
-import { getConfiguredAdAccounts, getTokenInfo } from "@/lib/meta-sync";
+import { getConfiguredAdAccounts, getTokenInfo, inspectMetaToken } from "@/lib/meta-sync";
 import type { RoleCode } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -27,11 +27,13 @@ export async function GET() {
   }
 
   const tokenInfo = getTokenInfo();
+  const tokenHealth = tokenInfo.token ? await inspectMetaToken(tokenInfo.token) : null;
   return NextResponse.json({
     ok: true,
     settings: {
       hasMetaToken: Boolean(tokenInfo.token),
       tokenSource: tokenInfo.source,
+      tokenHealth,
       metaTokenMasked: maskToken(tokenInfo.token),
       metaAdAccounts: getConfiguredAdAccounts(),
       driveFolderId: getConfiguredDriveFolderId(),
@@ -79,6 +81,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Invalid request payload" }, { status: 400 });
   }
 
+  let tokenWarning: string | null = null;
   if (body.clearMetaToken) {
     setSetting("meta_access_token", "");
   } else if (
@@ -86,7 +89,24 @@ export async function POST(request: Request) {
     body.metaAccessToken.trim() &&
     !body.metaAccessToken.includes("••••")
   ) {
-    setSetting("meta_access_token", body.metaAccessToken.trim());
+    const candidate = body.metaAccessToken.trim();
+    const check = await inspectMetaToken(candidate);
+    if (!check.isValid) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: `Rejected invalid or expired Meta token: ${
+            check.error || "Please paste your Never-Expiring System User token."
+          }`,
+        },
+        { status: 400 }
+      );
+    }
+    if (!check.neverExpires) {
+      tokenWarning =
+        "Warning: This is a temporary User token that will expire. Generate a System User token with expiration set to Never.";
+    }
+    setSetting("meta_access_token", candidate);
   }
 
   if (body.metaAdAccounts !== undefined) {
@@ -154,5 +174,5 @@ export async function POST(request: Request) {
     `Saved by ${user.code} (${user.name}).`
   );
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, tokenWarning });
 }

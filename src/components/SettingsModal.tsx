@@ -16,6 +16,13 @@ interface SettingsApiResponse {
   settings?: {
     hasMetaToken: boolean;
     tokenSource: "env" | "database" | "none";
+    tokenHealth?: {
+      isValid: boolean;
+      type: "SYSTEM_USER" | "USER" | "APP" | "UNKNOWN";
+      neverExpires: boolean;
+      expiresAt: number | null;
+      error?: string;
+    } | null;
     metaTokenMasked: string;
     metaAdAccounts: string[];
     driveFolderId: string;
@@ -41,6 +48,11 @@ export function SettingsModal({
   const [metaTokenInput, setMetaTokenInput] = useState("");
   const [hasMetaToken, setHasMetaToken] = useState(false);
   const [tokenSource, setTokenSource] = useState<"env" | "database" | "none">("none");
+  const [tokenHealth, setTokenHealth] = useState<{
+    isValid: boolean;
+    type: string;
+    neverExpires: boolean;
+  } | null>(null);
   const [adAccountsText, setAdAccountsText] = useState(
     "act_1465805651569000, act_1048790464207342"
   );
@@ -66,6 +78,7 @@ export function SettingsModal({
         if (!res.ok || !res.settings) return;
         setHasMetaToken(res.settings.hasMetaToken);
         setTokenSource(res.settings.tokenSource);
+        setTokenHealth(res.settings.tokenHealth ?? null);
         setMetaTokenInput(res.settings.hasMetaToken ? res.settings.metaTokenMasked : "");
         setAdAccountsText(res.settings.metaAdAccounts.join(", "));
         setDriveFolderId(res.settings.driveFolderId || "1Fd-c21h8CES0mZFWIFIApxXmDrXlVM9Q");
@@ -222,17 +235,34 @@ export function SettingsModal({
             {tab === "meta" && (
               <>
                 <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-                    Meta System User Access Token{" "}
-                    <span className="font-normal text-slate-400">
-                      (
-                      {tokenSource === "env"
-                        ? "Loaded from server .env default"
-                        : hasMetaToken
-                        ? "Saved persistently in database"
-                        : "Required once in .env or here"}
-                      )
+                  <label className="mb-1.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-300">
+                    <span>
+                      Meta System User Access Token{" "}
+                      <span className="font-normal text-slate-400">
+                        (
+                        {tokenSource === "env"
+                          ? "Loaded from server .env default"
+                          : hasMetaToken
+                          ? "Saved in database"
+                          : "Required once in .env or here"}
+                        )
+                      </span>
                     </span>
+                    {tokenHealth && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          tokenHealth.neverExpires
+                            ? "bg-emerald-500/15 text-emerald-300"
+                            : "bg-amber-500/15 text-amber-300"
+                        }`}
+                      >
+                        {tokenHealth.neverExpires
+                          ? "Never expires · System User"
+                          : tokenHealth.isValid
+                          ? "Expiring token"
+                          : "Expired / Invalid"}
+                      </span>
+                    )}
                   </label>
                   <input
                     type="password"
