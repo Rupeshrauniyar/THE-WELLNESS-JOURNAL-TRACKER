@@ -1,5 +1,5 @@
 import { resolveDateRange } from "./dates";
-import { getDb, listRoles } from "./db";
+import { getDb, getSetting, listRoles } from "./db";
 import { normalizeDctCode } from "./drive-sync";
 import { getSyncStatusInfo } from "./meta-sync";
 import type {
@@ -66,7 +66,12 @@ export function buildDashboardPayload(
   const db = getDb();
   const roles = listRoles();
   const sync = getSyncStatusInfo();
-  const dateRange = resolveDateRange(options?.preset, options?.from, options?.to);
+  const dateRange = resolveDateRange(
+    options?.preset,
+    options?.from,
+    options?.to,
+    getSetting("meta_account_timezone", "Asia/Kolkata")
+  );
   const spendMultiplier = sync.includeGst ? 1 + sync.gstPercent / 100 : 1;
 
   // Query exclusively real Meta-synced ads (zero fake placeholder data).

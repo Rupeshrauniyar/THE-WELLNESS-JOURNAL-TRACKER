@@ -11,8 +11,12 @@ services:
     envVars:
       - key: DATABASE_PATH
         value: /app/data/tracker.db
+      - key: PASSCODE_ED1
+        value: amar07
       - key: PASSCODE_ED2
-        value: rupesh-Z9VY-M533
+        value: rupesh11
+      - key: PASSCODE_ED3
+        value: krishna08
       - key: META_AD_ACCOUNTS
         value: act_1465805651569000,act_1048790464207342
       - key: SYNC_INTERVAL_MINUTES

@@ -10,6 +10,19 @@ function getSessionSecret(): string {
   const fromEnv = process.env.SESSION_SECRET?.trim();
   if (fromEnv && fromEnv.length >= 16) return fromEnv;
 
+  // On serverless hosts where /tmp is ephemeral across cold starts, derive a stable secret
+  // across lambdas if SESSION_SECRET wasn't explicitly set in Vercel Environment Variables.
+  if (process.env.VERCEL || process.env.VERCEL_ENV || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return crypto
+      .createHash("sha256")
+      .update(
+        `twj:${process.env.VERCEL_PROJECT_ID || "tracker"}:${
+          process.env.PASSCODE_ED2 || "rupesh11"
+        }:${process.env.META_ACCESS_TOKEN || "default"}`
+      )
+      .digest("hex");
+  }
+
   let persisted = getSetting("session_secret");
   if (!persisted) {
     persisted = crypto.randomBytes(32).toString("hex");

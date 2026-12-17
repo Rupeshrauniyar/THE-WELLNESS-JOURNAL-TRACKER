@@ -32,9 +32,10 @@ function formatHumanDate(iso: string): string {
 export function resolveDateRange(
   presetInput?: string | null,
   fromInput?: string | null,
-  toInput?: string | null
+  toInput?: string | null,
+  timeZone = "Asia/Kolkata"
 ): ResolvedDateRange {
-  const today = toISTDateString(new Date());
+  const today = toISTDateString(new Date(), timeZone);
   const validDate = /^\d{4}-\d{2}-\d{2}$/;
 
   if (
@@ -66,12 +67,12 @@ export function resolveDateRange(
   }
 
   if (preset === "yesterday") {
-    const y = shiftISTDate(-1);
+    const y = shiftISTDate(-1, timeZone);
     return { preset, from: y, to: y, label: `Yesterday · ${formatHumanDate(y)}` };
   }
 
   if (preset === "7d") {
-    const from = shiftISTDate(-6);
+    const from = shiftISTDate(-6, timeZone);
     return {
       preset,
       from,
@@ -81,7 +82,7 @@ export function resolveDateRange(
   }
 
   if (preset === "30d") {
-    const from = shiftISTDate(-29);
+    const from = shiftISTDate(-29, timeZone);
     return {
       preset,
       from,

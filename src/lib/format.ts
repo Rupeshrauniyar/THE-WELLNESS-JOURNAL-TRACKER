@@ -72,10 +72,13 @@ export function formatRelativeTime(isoString: string | null | undefined): string
   return `${diffDays}d ago`;
 }
 
-/** Returns YYYY-MM-DD in Asia/Kolkata (IST) so daily ad buckets match Indian Meta Ad Accounts. */
-export function toISTDateString(date: Date = new Date()): string {
+/** Returns YYYY-MM-DD in the given IANA timezone (defaults to Asia/Kolkata). */
+export function toISTDateString(
+  date: Date = new Date(),
+  timeZone = "Asia/Kolkata"
+): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Kolkata",
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -86,8 +89,8 @@ export function toISTDateString(date: Date = new Date()): string {
   return `${year}-${month}-${day}`;
 }
 
-export function shiftISTDate(daysDelta: number): string {
+export function shiftISTDate(daysDelta: number, timeZone = "Asia/Kolkata"): string {
   const now = new Date();
   const shifted = new Date(now.getTime() + daysDelta * 86400 * 1000);
-  return toISTDateString(shifted);
+  return toISTDateString(shifted, timeZone);
 }

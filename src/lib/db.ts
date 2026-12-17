@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { RoleCode, RoleRecord } from "./types";
@@ -8,12 +9,35 @@ const globalForDb = globalThis as unknown as {
   __twjTrackerDb?: DatabaseSync;
 };
 
+function isServerlessReadOnlyHost(): boolean {
+  return (
+    Boolean(
+      process.env.VERCEL ||
+        process.env.VERCEL_ENV ||
+        process.env.AWS_LAMBDA_FUNCTION_NAME ||
+        process.env.NOW_REGION
+    ) || process.cwd().startsWith("/var/task")
+  );
+}
+
+function getFallbackTmpDbPath(): string {
+  return path.join(os.tmpdir(), "twj-ad-tracker", "tracker.db");
+}
+
 function getDatabasePath(): string {
   const configured = process.env.DATABASE_PATH?.trim();
   if (configured) {
-    return path.isAbsolute(configured)
+    const resolved = path.isAbsolute(configured)
       ? configured
       : path.resolve(process.cwd(), configured);
+    // Prevent read-only /var/task writes on Vercel if DATABASE_PATH is relative like ./data/tracker.db
+    if (isServerlessReadOnlyHost() && resolved.startsWith("/var/task")) {
+      return getFallbackTmpDbPath();
+    }
+    return resolved;
+  }
+  if (isServerlessReadOnlyHost()) {
+    return getFallbackTmpDbPath();
   }
   return path.resolve(process.cwd(), "data", "tracker.db");
 }
@@ -164,24 +188,29 @@ function seedDefaults(db: DatabaseSync): void {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    const ed1Code = process.env.PASSCODE_ED1?.trim() || "amar-ED1-7412";
-    const ed2Code = process.env.PASSCODE_ED2?.trim() || "rupesh-Z9VY-M533";
-    const ed3Code = process.env.PASSCODE_ED3?.trim() || "krishna-ED3-8529";
+    const ed1Code = process.env.PASSCODE_ED1?.trim() || "amar07";
+    const ed2Code = process.env.PASSCODE_ED2?.trim() || "rupesh11";
+    const ed3Code = process.env.PASSCODE_ED3?.trim() || "krishna08";
 
     insertRole.run("ED1", "Amar", "Editor", hashPasscode(ed1Code), 1, 0, "#7c3aed", now);
     insertRole.run("ED2", "Rupesh", "Lead Editor", hashPasscode(ed2Code), 1, 1, "#a855f7", now);
     insertRole.run("ED3", "Krishna", "Editor", hashPasscode(ed3Code), 1, 0, "#6366f1", now);
   } else {
-    // Ensure Rupesh's primary passcode from env/request stays valid if explicitly configured.
-    const requestedEd2 = process.env.PASSCODE_ED2?.trim() || "rupesh-Z9VY-M533";
-    const rupeshRow = db
-      .prepare("SELECT passcode_hash FROM roles WHERE code = 'ED2'")
-      .get() as { passcode_hash: string } | undefined;
-    if (rupeshRow && !verifyPasscode(requestedEd2, rupeshRow.passcode_hash)) {
-      // Respect UI changes unless PASSCODE_ED2 env override was set explicitly.
-      if (process.env.PASSCODE_ED2?.trim()) {
-        db.prepare("UPDATE roles SET passcode_hash = ? WHERE code = 'ED2'").run(
-          hashPasscode(process.env.PASSCODE_ED2.trim())
+    // Sync ED1 / ED2 / ED3 passcodes from .env overrides when configured.
+    const envRoleOverrides: Array<[RoleCode, string | undefined]> = [
+      ["ED1", process.env.PASSCODE_ED1?.trim()],
+      ["ED2", process.env.PASSCODE_ED2?.trim()],
+      ["ED3", process.env.PASSCODE_ED3?.trim()],
+    ];
+    for (const [code, configuredPass] of envRoleOverrides) {
+      if (!configuredPass) continue;
+      const existing = db
+        .prepare("SELECT passcode_hash FROM roles WHERE code = ?")
+        .get(code) as { passcode_hash: string } | undefined;
+      if (existing && !verifyPasscode(configuredPass, existing.passcode_hash)) {
+        db.prepare("UPDATE roles SET passcode_hash = ? WHERE code = ?").run(
+          hashPasscode(configuredPass),
+          code
         );
       }
     }
@@ -225,9 +254,19 @@ export function getDb(): DatabaseSync {
   if (globalForDb.__twjTrackerDb) {
     return globalForDb.__twjTrackerDb;
   }
-  const dbPath = getDatabasePath();
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const db = new DatabaseSync(dbPath);
+  const primaryPath = getDatabasePath();
+  let db: DatabaseSync;
+  try {
+    fs.mkdirSync(path.dirname(primaryPath), { recursive: true });
+    db = new DatabaseSync(primaryPath);
+  } catch (err) {
+    const fallbackPath = getFallbackTmpDbPath();
+    if (primaryPath === fallbackPath) {
+      throw err;
+    }
+    fs.mkdirSync(path.dirname(fallbackPath), { recursive: true });
+    db = new DatabaseSync(fallbackPath);
+  }
   createSchema(db);
   seedDefaults(db);
   globalForDb.__twjTrackerDb = db;

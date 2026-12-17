@@ -140,7 +140,7 @@ function RoleSelectControl({
         const next = (e.target.value || null) as RoleCode | null;
         void onAssign(adId, next);
       }}
-      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition focus:border-violet-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+      className={`whitespace-nowrap shrink-0 rounded-lg border px-2.5 py-1 text-xs font-semibold transition focus:border-violet-400 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
         value
           ? "border-violet-500/35 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25"
           : "border-slate-700/80 bg-[#0d0a18] text-slate-400 hover:border-violet-500/30"
@@ -1379,16 +1379,16 @@ export function DashboardClient({ initialData }: { initialData: DashboardPayload
                         className="h-3.5 w-3.5 accent-violet-500"
                       />
                     </th>
-                    <th className="w-10 px-2 py-3.5 text-center">#</th>
-                    <th className="px-3 py-3.5">{renderSortHeader("name", "AD", false)}</th>
-                    <th className="px-3 py-3.5 text-left">ROLE</th>
-                    <th className="px-3 py-3.5 text-right">{renderSortHeader("spend", "SPEND")}</th>
-                    <th className="px-3 py-3.5 text-right">{renderSortHeader("cac", "CAC")}</th>
-                    <th className="px-3 py-3.5 text-right">{renderSortHeader("visits", "VISITS")}</th>
-                    <th className="px-3 py-3.5 text-right">{renderSortHeader("roas", "ROAS")}</th>
-                    <th className="px-3 py-3.5 text-right">{renderSortHeader("hookRate", "HOOK")}</th>
-                    <th className="px-3 py-3.5 text-right">{renderSortHeader("holdRate", "HOLD")}</th>
-                    <th className="py-3.5 pl-3 pr-4 text-right">{renderSortHeader("ctr", "CTR")}</th>
+                    <th className="w-8 px-1.5 py-3.5 text-center">#</th>
+                    <th className="px-2.5 py-3.5">{renderSortHeader("name", "AD", false)}</th>
+                    <th className="px-2 py-3.5 text-left">ROLE</th>
+                    <th className="px-2 py-3.5 text-right">{renderSortHeader("spend", "SPEND")}</th>
+                    <th className="px-2 py-3.5 text-right">{renderSortHeader("cac", "CAC")}</th>
+                    <th className="px-2 py-3.5 text-right">{renderSortHeader("visits", "VISITS")}</th>
+                    <th className="px-2 py-3.5 text-right">{renderSortHeader("roas", "ROAS")}</th>
+                    <th className="px-2 py-3.5 text-right">{renderSortHeader("hookRate", "HOOK")}</th>
+                    <th className="px-2 py-3.5 text-right">{renderSortHeader("holdRate", "HOLD")}</th>
+                    <th className="py-3.5 pl-2 pr-4 text-right">{renderSortHeader("ctr", "CTR")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-violet-500/10 text-xs">
@@ -1417,10 +1417,10 @@ export function DashboardClient({ initialData }: { initialData: DashboardPayload
                               className="mt-1 h-3.5 w-3.5 accent-violet-500"
                             />
                           </td>
-                          <td className="tabular-nums px-2 py-3.5 text-center align-top font-bold text-slate-400">
+                          <td className="tabular-nums px-1.5 py-3.5 text-center align-top font-bold text-slate-400">
                             {idx === 0 ? "🏆" : idx === 1 ? "😇" : idx === 2 ? "🔥" : idx + 1}
                           </td>
-                          <td className="max-w-[340px] px-3 py-3.5 align-top">
+                          <td className="max-w-[265px] px-2.5 py-3.5 align-top">
                             <div className="break-words font-semibold leading-snug text-white">
                               {ad.name}
                             </div>
@@ -1435,13 +1435,13 @@ export function DashboardClient({ initialData }: { initialData: DashboardPayload
                                 </span>
                               )}
                               {ad.campaignName && (
-                                <span className="truncate max-w-[200px] text-[10px] text-slate-500">
+                                <span className="truncate max-w-[180px] text-[10px] text-slate-500">
                                   {ad.campaignName}
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="px-3 py-3.5 align-top">
+                          <td className="whitespace-nowrap px-2 py-3.5 align-top">
                             <RoleSelectControl
                               adId={ad.id}
                               value={ad.assignedRole}
@@ -1451,20 +1451,20 @@ export function DashboardClient({ initialData }: { initialData: DashboardPayload
                               onAssign={handleAssignSingle}
                             />
                           </td>
-                          <td className="tabular-nums px-3 py-3.5 text-right align-top font-bold text-white">
+                          <td className="tabular-nums whitespace-nowrap px-2 py-3.5 text-right align-top font-bold text-white">
                             {formatINR(ad.spend)}
                           </td>
-                          <td className="tabular-nums px-3 py-3.5 text-right align-top">
+                          <td className="tabular-nums whitespace-nowrap px-2 py-3.5 text-right align-top">
                             <div className="font-bold text-white">{formatINR(ad.cac)}</div>
                             <div className="mt-0.5 text-[11px] text-slate-400">
                               {formatCount(ad.orders)} orders
                             </div>
                           </td>
-                          <td className="tabular-nums px-3 py-3.5 text-right align-top font-semibold text-slate-200">
+                          <td className="tabular-nums whitespace-nowrap px-2 py-3.5 text-right align-top font-semibold text-slate-200">
                             {formatCount(ad.visits)}
                           </td>
                           <td
-                            className={`tabular-nums px-3 py-3.5 text-right align-top font-extrabold ${
+                            className={`tabular-nums whitespace-nowrap px-2 py-3.5 text-right align-top font-extrabold ${
                               ad.roas >= 1.5
                                 ? "text-emerald-400"
                                 : ad.roas >= 1.0
@@ -1474,13 +1474,13 @@ export function DashboardClient({ initialData }: { initialData: DashboardPayload
                           >
                             {formatRoas(ad.roas)}
                           </td>
-                          <td className="tabular-nums px-3 py-3.5 text-right align-top text-slate-200">
+                          <td className="tabular-nums whitespace-nowrap px-2 py-3.5 text-right align-top text-slate-200">
                             {formatPercent(ad.hookRate)}
                           </td>
-                          <td className="tabular-nums px-3 py-3.5 text-right align-top text-slate-200">
+                          <td className="tabular-nums whitespace-nowrap px-2 py-3.5 text-right align-top text-slate-200">
                             {formatPercent(ad.holdRate)}
                           </td>
-                          <td className="tabular-nums py-3.5 pl-3 pr-4 text-right align-top text-slate-200">
+                          <td className="tabular-nums whitespace-nowrap py-3.5 pl-2 pr-4 text-right align-top text-slate-200">
                             {formatCtr(ad.ctr)}
                           </td>
                         </tr>

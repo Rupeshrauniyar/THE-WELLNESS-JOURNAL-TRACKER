@@ -1,5 +1,6 @@
-import { addNotification, detectRoleFromAdName, getDb, getSetting } from "./db";
+import { addNotification, detectRoleFromAdName, getDb, getSetting, setSetting } from "./db";
 import { getConfiguredDriveFolderId, runDriveSync } from "./drive-sync";
+import { shiftISTDate } from "./format";
 import type { DisplayStatus, SyncStatusInfo } from "./types";
 
 const GRAPH_VERSION = process.env.META_GRAPH_VERSION?.trim() || "v22.0";
@@ -269,8 +270,7 @@ async function executeMetaSync(trigger: "manual" | "cron"): Promise<SyncResult> 
   const runId = Number(runInfo.lastInsertRowid);
 
   const autoAssign = getSetting("auto_assign_from_name", "true") === "true";
-  const lookbackDays = Math.min(90, Math.max(7, Number(process.env.SYNC_LOOKBACK_DAYS || 37)));
-  const datePreset = lookbackDays <= 7 ? "last_7d" : lookbackDays <= 30 ? "last_30d" : "last_90d";
+  const lookbackDays = Math.min(180, Math.max(7, Number(process.env.SYNC_LOOKBACK_DAYS || 90)));
 
   let totalAdsSynced = 0;
   let totalAccountsSynced = 0;
@@ -329,13 +329,14 @@ async function executeMetaSync(trigger: "manual" | "cron"): Promise<SyncResult> 
     `);
 
     for (const accountId of accounts) {
-      // Fetch account label
+      // Fetch account label + timezone
       const acctRes = await fetch(
-        `https://graph.facebook.com/${GRAPH_VERSION}/${accountId}?fields=id,name,currency&access_token=${encodeURIComponent(token)}`,
+        `https://graph.facebook.com/${GRAPH_VERSION}/${accountId}?fields=id,name,currency,timezone_name&access_token=${encodeURIComponent(token)}`,
         { cache: "no-store" }
       );
       const acctJson = (await acctRes.json()) as {
         name?: string;
+        timezone_name?: string;
         error?: { message?: string };
       };
       if (!acctRes.ok || acctJson.error) {
@@ -344,6 +345,7 @@ async function executeMetaSync(trigger: "manual" | "cron"): Promise<SyncResult> 
         );
       }
       const accountName = acctJson.name || accountId;
+      const acctTz = acctJson.timezone_name || "Asia/Kolkata";
 
       const adsUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${accountId}/ads?fields=id,name,status,effective_status,created_time,campaign{id,name},adset{id,name},creative{object_type,thumbnail_url}&limit=200`;
       const adNodes = await fetchAllGraphPages<MetaAdApiNode>(adsUrl, token);
@@ -399,7 +401,15 @@ async function executeMetaSync(trigger: "manual" | "cron"): Promise<SyncResult> 
         throw err;
       }
 
-      const insightsUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${accountId}/insights?level=ad&time_increment=1&date_preset=${datePreset}&fields=ad_id,date_start,spend,impressions,inline_link_clicks,actions,action_values,video_thruplay_watched_actions&limit=500`;
+      if (adNodes.length > 0 && acctJson.timezone_name) {
+        setSetting("meta_account_timezone", acctJson.timezone_name);
+      }
+
+      const timeRange = JSON.stringify({
+        since: shiftISTDate(-lookbackDays, acctTz),
+        until: shiftISTDate(1, acctTz),
+      });
+      const insightsUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${accountId}/insights?level=ad&time_increment=1&time_range=${encodeURIComponent(timeRange)}&fields=ad_id,date_start,spend,impressions,inline_link_clicks,actions,action_values,video_thruplay_watched_actions&limit=500`;
       const insightNodes = await fetchAllGraphPages<MetaInsightApiNode>(insightsUrl, token);
 
       db.exec("BEGIN");
@@ -531,4 +541,45 @@ export function ensureBackgroundScheduler(): void {
       void runMetaSync("cron");
     }
   }, 60 * 1000).unref();
+}
+
+/**
+ * Serverless-safe sync trigger: awaits initial hydration when local/ephemeral DB has no synced
+ * records yet, and triggers background refresh when older than intervalMinutes.
+ */
+export async function ensureFreshSync(): Promise<void> {
+  const db = getDb();
+  const dctCount = (
+    db.prepare("SELECT COUNT(*) AS cnt FROM dct_folders").get() as { cnt: number }
+  ).cnt;
+  const adCount = (
+    db.prepare("SELECT COUNT(*) AS cnt FROM ads").get() as { cnt: number }
+  ).cnt;
+
+  const hasToken = Boolean(getEffectiveMetaToken());
+  const status = getSyncStatusInfo();
+  const intervalMs = Math.max(1, status.intervalMinutes) * 60 * 1000;
+
+  const needsInitialDrive = dctCount === 0;
+  const needsInitialMeta = hasToken && adCount === 0;
+
+  if (needsInitialDrive || needsInitialMeta) {
+    await Promise.all([
+      needsInitialDrive ? runDriveSync("cron") : Promise.resolve(),
+      needsInitialMeta ? runMetaSync("cron") : Promise.resolve(),
+    ]);
+    return;
+  }
+
+  const lastDriveMs = status.lastDriveSyncAt ? new Date(status.lastDriveSyncAt).getTime() : 0;
+  if (!lastDriveMs || Date.now() - lastDriveMs >= intervalMs) {
+    void runDriveSync("cron");
+  }
+
+  if (hasToken) {
+    const lastMetaMs = status.lastSyncAt ? new Date(status.lastSyncAt).getTime() : 0;
+    if (!lastMetaMs || Date.now() - lastMetaMs >= intervalMs) {
+      void runMetaSync("cron");
+    }
+  }
 }
