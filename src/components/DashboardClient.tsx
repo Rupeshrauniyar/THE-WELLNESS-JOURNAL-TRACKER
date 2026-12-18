@@ -690,7 +690,9 @@ export function DashboardClient({ initialData }: { initialData: DashboardPayload
               ) : (
                 <>
                   <span className="font-bold text-rose-300">Meta Sync Notice:</span>{" "}
-                  {data.sync.lastSyncError || "Waiting for Meta Graph API response."}
+                  {/api access blocked/i.test(data.sync.lastSyncError || "")
+                    ? "Meta API access is blocked by a Developer Account Security Checkpoint (Error 5258005 — your System User token did NOT expire). Open facebook.com & developers.facebook.com on your primary profile to clear the confirmation prompt, then click Sync Now."
+                    : data.sync.lastSyncError || "Waiting for Meta Graph API response."}
                 </>
               )}
             </div>

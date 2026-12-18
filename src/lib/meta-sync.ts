@@ -158,6 +158,8 @@ export interface MetaTokenInspection {
   type: "SYSTEM_USER" | "USER" | "APP" | "UNKNOWN";
   neverExpires: boolean;
   expiresAt: number | null;
+  blocked?: boolean;
+  errorSubcode?: number | null;
   error?: string;
 }
 
@@ -179,18 +181,25 @@ export async function inspectMetaToken(token: string): Promise<MetaTokenInspecti
         type?: string;
         expires_at?: number;
         data_access_expires_at?: number;
-        error?: { message?: string };
+        error?: { message?: string; error_subcode?: number };
       };
-      error?: { message?: string };
+      error?: { message?: string; error_subcode?: number };
     };
     const data = json.data;
     if (!res.ok || json.error || !data) {
+      const errMsg = json.error?.message || `HTTP ${res.status}`;
+      const subcode = typeof json.error?.error_subcode === "number" ? json.error.error_subcode : null;
+      const blocked = subcode === 5258005 || /api access blocked/i.test(errMsg);
       return {
         isValid: false,
         type: "UNKNOWN",
         neverExpires: false,
         expiresAt: null,
-        error: json.error?.message || `HTTP ${res.status}`,
+        blocked,
+        errorSubcode: subcode,
+        error: blocked
+          ? "API access blocked by Meta Security Checkpoint (Error 5258005). System User token has NOT expired — clear the account confirmation checkpoint at facebook.com / developers.facebook.com."
+          : errMsg,
       };
     }
     const expiresAt = typeof data.expires_at === "number" ? data.expires_at : null;

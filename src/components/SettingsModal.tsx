@@ -21,6 +21,8 @@ interface SettingsApiResponse {
       type: "SYSTEM_USER" | "USER" | "APP" | "UNKNOWN";
       neverExpires: boolean;
       expiresAt: number | null;
+      blocked?: boolean;
+      errorSubcode?: number | null;
       error?: string;
     } | null;
     metaTokenMasked: string;
@@ -52,6 +54,8 @@ export function SettingsModal({
     isValid: boolean;
     type: string;
     neverExpires: boolean;
+    blocked?: boolean;
+    error?: string;
   } | null>(null);
   const [adAccountsText, setAdAccountsText] = useState(
     "act_1465805651569000, act_1048790464207342"
@@ -258,12 +262,24 @@ export function SettingsModal({
                       >
                         {tokenHealth.neverExpires
                           ? "Never expires · System User"
+                          : tokenHealth.blocked || /api access blocked/i.test(tokenHealth.error || "")
+                          ? "Blocked by Meta (Checkpoint 5258005)"
                           : tokenHealth.isValid
                           ? "Expiring token"
                           : "Expired / Invalid"}
                       </span>
                     )}
                   </label>
+                  {(tokenHealth?.blocked || /api access blocked/i.test(tokenHealth?.error || "")) && (
+                    <p className="mb-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[11px] leading-relaxed text-rose-200">
+                      Your permanent System User token did <strong>not</strong> expire — Meta placed a
+                      developer security checkpoint (<span className="font-mono">subcode 5258005</span>) on the
+                      owning Facebook/Meta profile. Log into{" "}
+                      <span className="underline">facebook.com</span> &amp;{" "}
+                      <span className="underline">developers.facebook.com</span> to clear the confirmation prompt;
+                      sync will resume automatically without changing tokens.
+                    </p>
+                  )}
                   <input
                     type="password"
                     value={metaTokenInput}
